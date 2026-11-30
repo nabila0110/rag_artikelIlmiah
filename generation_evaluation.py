@@ -223,25 +223,26 @@ def add_similarity_metrics(
 
 
 def summarize_results(results: pd.DataFrame) -> Dict[str, float]:
-    return {
+    summary = {
         "queries": int(len(results)),
         "claims": int(pd.to_numeric(results["claim_count"]).sum()),
-        "bert_precision_percent": float(
-            pd.to_numeric(results["BERT_PRECISION"]).mean() * 100
-        ),
-        "bert_recall_percent": float(
-            pd.to_numeric(results["BERT_RECALL"]).mean() * 100
-        ),
-        "bertscore_f1_percent": float(
-            pd.to_numeric(results["BERTSCORE_F1"]).mean() * 100
-        ),
-        "faithfulness_percent": float(
-            pd.to_numeric(results["faithfulness_score"]).mean() * 100
-        ),
-        "citation_correctness_percent": float(
-            pd.to_numeric(results["citation_correctness"]).mean() * 100
-        ),
     }
+    metrics = {
+        "bert_precision": "BERT_PRECISION",
+        "bert_recall": "BERT_RECALL",
+        "bertscore_f1": "BERTSCORE_F1",
+        "faithfulness": "faithfulness_score",
+        "citation_correctness": "citation_correctness",
+    }
+    for metric_name, column in metrics.items():
+        scores = pd.to_numeric(results[column])
+        mean = float(scores.mean())
+        std = float(scores.std())
+        summary[f"{metric_name}_mean"] = mean
+        summary[f"{metric_name}_std"] = std
+        summary[f"{metric_name}_percent"] = mean * 100
+        summary[f"{metric_name}_std_percent"] = std * 100
+    return summary
 
 
 def per_query_results(results: pd.DataFrame, method: str) -> pd.DataFrame:
@@ -337,14 +338,20 @@ def main() -> None:
         per_query.append(per_query_results(result, method))
         print(f"{method}: evaluated {len(result)} answers -> {files[method][1]}")
         print(f"  Claims evaluated: {summary['claims']}")
-        print(f"  BERTScore precision: {summary['bert_precision_percent']:.2f}%")
-        print(f"  BERTScore recall: {summary['bert_recall_percent']:.2f}%")
-        print(f"  BERTScore F1: {summary['bertscore_f1_percent']:.2f}%")
-        print(f"  Mean faithfulness: {summary['faithfulness_percent']:.2f}%")
-        print(
-            "  Mean citation correctness: "
-            f"{summary['citation_correctness_percent']:.2f}%"
-        )
+        for metric_name, label in (
+            ("bert_precision", "BERTScore precision"),
+            ("bert_recall", "BERTScore recall"),
+            ("bertscore_f1", "BERTScore F1"),
+            ("faithfulness", "Faithfulness"),
+            ("citation_correctness", "Citation correctness"),
+        ):
+            print(
+                f"  {label}: "
+                f"{summary[f'{metric_name}_mean']:.4f} +/- "
+                f"{summary[f'{metric_name}_std']:.4f} "
+                f"({summary[f'{metric_name}_percent']:.2f}% +/- "
+                f"{summary[f'{metric_name}_std_percent']:.2f}%)"
+            )
 
     summary_df = pd.concat(per_query, ignore_index=True)
     args.summary_output.parent.mkdir(parents=True, exist_ok=True)
